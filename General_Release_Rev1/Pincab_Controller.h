@@ -41,7 +41,7 @@ private:
 	int8_t	 yAxis;
 	int8_t	 zAxis;
 	int8_t	 zAxisRotation;
-	uint8_t buttons;
+	uint16_t buttons;
 	
 public:
 	Pincab_Controller_();

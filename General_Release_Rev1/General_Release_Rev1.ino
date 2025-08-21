@@ -21,19 +21,18 @@ Revisions to beta release software include:
 - Implementation of 4 joybutton inputs
 - Tweaks to existing sub routines for increased performance
 - Washing the laundry, putting the dishes out and folding the cat
+- Replaced encoder plunger with analog plunger on pin A2
 
 Controller used:		Atmega32U4 ProMicro (Leonardo clone)
 
 Button Pins used:		4,5,6,7,8,9,10,16
 X/Y axis Pins used:		0,1
-z Encoder Pins used:	2,3
+z axis Pin used:   A2
 
 Required Libraries:
 
 Arduino:
-  Bounce Library
-  Keyboard Library
-  PJRC Encoder Library
+  Bounce2 Library
   
 Custom:
   Requires PincabController Library  
@@ -41,8 +40,10 @@ Custom:
 
 */
 
-#include <Encoder.h>     
-#include <Bounce.h>
+#include "Bounce2.h"
+
+#include "JoystickShim.h"
+#include "Pincab_Controller.h"
 
  // assign the buttons using the Bounce library to a 10ms debounce
  
@@ -55,13 +56,7 @@ Bounce button5 = Bounce(9, 5);     // Exit Button                     (E) 				Ph
 Bounce button6 = Bounce(10, 5);    // Launch Ball Button              (ENTER)			Physical Pin 10
 Bounce button7 = Bounce(16, 5);    // Coin                            (5)				Physical Pin 16
 
-// Define Encoder inputs as pins 2(A) and 3(B)
-
-Encoder Plunger(2,3);
-long Encoder_Pos = 0;
-long Encoder_Max = 0; 
-
-volatile unsigned long lastTimeEncoderChanged;
+int Plunger_Raw = 0;
 
 // Assign Auto Leveling and Nudging variables
 
@@ -82,6 +77,10 @@ int y_centered = 0;     // y axis offset value
 int y_ref = 0;          // Y axis reference value
 int y_out = 0;              // Y axis final output value
 
+static inline dataForController_t getBlankDataForController() {
+  dataForController_t d = {};
+  return d;
+}
 
 void setup(){
     
@@ -89,6 +88,8 @@ void setup(){
   
   //delay (10000);
   
+  Pincab_Controller.begin(true);
+
  setupPins();
   
   //'Auto leveling' at power up
@@ -148,14 +149,10 @@ void setupPins(void){
   pinMode(16, INPUT_PULLUP);
   pinMode(A0, INPUT_PULLUP);
   pinMode(A1, INPUT_PULLUP);
-  pinMode(A2, INPUT_PULLUP);
+  pinMode(A2, INPUT);
   pinMode(A3, INPUT_PULLUP);
-  
-  // prep for Keyboard.press() command usage
-  
-  Keyboard.begin();  
-
 }
+
 void loop(){
   
   // 50ms delay if needed
@@ -185,32 +182,6 @@ void loop(){
   // Then send out the data over the USB connection
     
   Joystick.setControllerData(controllerData);
-  
-  //Analogue plunger with auto zero after 5 seconds of no change.
-  //If pulses are missed (possible) then it will still go to zero.
-  
-  int new_pos;
-  new_pos = Plunger.read();
-  if (new_pos != Encoder_Pos) {
-    lastTimeEncoderChanged = millis();
-    if (new_pos > 1650) {
-      Plunger.write(1650);
-      new_pos = 1650;
-    }
-    if (new_pos < 0) {
-      Plunger.write(0);
-      new_pos = 0;
-    }
-  }
-  else {
-    if (millis() - lastTimeEncoderChanged > 3500){
-       new_pos = 0;
-       Plunger.write(0);
-    }
-  }
-  Encoder_Pos = new_pos;
-  
-  (Encoder_Pos); 
 }
 
   dataForController_t getControllerData(void){  
@@ -220,101 +191,26 @@ void loop(){
    // Cabinet Button Routine 
   
   button0.update();    //Read the state of the Left Flipper Button
-    
-   if (button0.fallingEdge())         // is the button pressed
-    {
-    Keyboard.press(0x81);             //set the left shift key
-    }
-   if (button0.risingEdge())          // is the button released 
-    {
-    Keyboard.release(0x81);           // set the release command 
-    }
-   
-  button1.update();   //Read the state of the Right Flipper Button
-   
-   if (button1.fallingEdge())    
-    {
-    Keyboard.press(0x85);             //right shift
-    }
-   if (button1.risingEdge())
-    {
-    Keyboard.release(0x85);
-    }
-   
- button2.update();    //Read the state of the Left Secondary Flipper Button
-   
-   if (button2.fallingEdge())
-    {
-    Keyboard.press(0x80);            //left control
-    }
-   if (button2.risingEdge())
-    {
-    Keyboard.release(0x80);
-    }
-    
- button3.update();    //Read the state of the Right Secondary Flipper Button
-   
-   if (button3.fallingEdge())
-    {
-    Keyboard.press(0x84);           //right control
-    }
-   if (button3.risingEdge())
-    {
-    Keyboard.release(0x84);
-    }
-        
-  
+  button1.update();    //Read the state of the Right Flipper Button
+  button2.update();    //Read the state of the Left Secondary Flipper Button
+  button3.update();    //Read the state of the Right Secondary Flipper Button
   button4.update();    //Read the state of the Start Button
-    
-   if (button4.fallingEdge())                          
-    {
-    Keyboard.press(0x31);           //1
-    }
-   if (button4.risingEdge())                         
-    {
-    Keyboard.release(0x31);                        
-    }
-   
-  button5.update();   //Read the state of the Exit Button
-   
-   if (button5.fallingEdge())    
-    {
-    Keyboard.press(0x65);         //e
-    }
-   if (button5.risingEdge())
-    {
-    Keyboard.release(0x65);
-    }
-   
- button6.update();    //Read the state of the Launch Ball Button  
-   
-   if (button6.fallingEdge())
-    {
-    Keyboard.press(0xB0);        //enter
-    }
-   if (button6.risingEdge())
-    {
-    Keyboard.release(0xB0);
-    }
-    
- button7.update();    //Read the state of the Coin Button 
-   
-   if (button7.fallingEdge())
-    {
-    Keyboard.press(0x35);        //5
-    }
-   if (button7.risingEdge())
-    {
-    Keyboard.release(0x35); 
-    }
+  button5.update();    //Read the state of the Exit Button
+  button6.update();    //Read the state of the Launch Ball Button
+  button7.update();    //Read the state of the Coin Button
  
-  // Joystick Button Section 
-  
-  controllerData.JButton1On = !digitalRead(14);       // Joystick Button 1 pressed
-  controllerData.JButton2On = !digitalRead(15);       // Joystick Button 2 pressed
-  controllerData.JButton3On = !digitalRead(A2);       // Joystick Button 3 pressed
-  controllerData.JButton4On = !digitalRead(A3);       // Joystick Button 4 pressed
-  
+  // Board label to pin mapping: B0->7, B1->8, B2->4, B3->5, B4->6, B5->9, B6->10, B7->16, B8->14, B9->15
+  controllerData.JButton1On = (digitalRead(7)  == LOW);   // B0 -> J0 Left Flipper
+  controllerData.JButton2On = (digitalRead(8)  == LOW);   // B1 -> J1 Right Flipper
+  controllerData.JButton3On = (digitalRead(4)  == LOW);   // B2 -> J2 Left Secondary
+  controllerData.JButton4On = (digitalRead(5)  == LOW);   // B3 -> J3 Right Secondary
+  controllerData.JButton5On = (digitalRead(6)  == LOW);   // B4 -> J4 Start
+  controllerData.JButton6On = (digitalRead(9)  == LOW);   // B5 -> J5 Exit
+  controllerData.JButton7On = (digitalRead(10) == LOW);   // B6 -> J6 Launch Ball
+  controllerData.JButton8On = (digitalRead(16) == LOW);   // B7 -> J7 Coin
+  controllerData.JButton9On  = (digitalRead(14) == LOW);  // B8 -> J8
+  controllerData.JButton10On = (digitalRead(15) == LOW);  // B9 -> J9
+
   // Apply calibration to nudge position (x axis, y axis)
   
     x_ref= analogRead(0);
@@ -341,11 +237,11 @@ void loop(){
   controllerData.nudgex = x_out;
   controllerData.nudgey = y_out; 
   
-  // Set the plunger position (z axis, z rotation)
+  // Set the plunger position (z axis, z rotation) from analog A2
  
-  controllerData.plungez = map((Encoder_Pos), 0, 1650, 0, 127); //Remap the encoder values for plunger
-  int plungezrot = map((Encoder_Pos), 0, 1650, 0, 127);         //to a value between 0 and 127
-  controllerData.plungezrot = (127 - plungezrot);
+  Plunger_Raw = analogRead(A2);
+  controllerData.plungez = map(Plunger_Raw, 266, 740, 0, 127);
+  controllerData.plungezrot = map(Plunger_Raw, 740, 266, 0, 127);
   
   // send the data
   
